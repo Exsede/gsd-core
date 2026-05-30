@@ -12,9 +12,12 @@
 
 const { test, describe, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
+const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { runGsdTools, createTempProject, cleanup } = require('./helpers.cjs');
+
+const TOOLS_PATH = path.join(__dirname, '..', 'get-shit-done', 'bin', 'gsd-tools.cjs');
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -102,6 +105,34 @@ describe('agent-skills command', () => {
     assert.ok(r.ir.block.includes('<agent_skills>'), `block must contain <agent_skills> tag, got: ${r.ir.block}`);
     assert.ok(r.ir.block.includes('</agent_skills>'), 'block must contain closing tag');
     assert.ok(r.ir.block.includes('skills/test-skill/SKILL.md'), 'block must contain skill path');
+  });
+
+  test('raw XML output survives file-backed stdout capture', () => {
+    const skillDir = path.join(tmpDir, 'skills', 'test-skill');
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '# Test Skill\n');
+
+    writeConfig(tmpDir, {
+      agent_skills: {
+        'gsd-executor': ['skills/test-skill'],
+      },
+    });
+
+    const outputPath = path.join(tmpDir, 'agent-skills.out');
+    const outputFd = fs.openSync(outputPath, 'w');
+    const result = spawnSync(process.execPath, [TOOLS_PATH, 'agent-skills', 'gsd-executor'], {
+      cwd: tmpDir,
+      stdio: ['ignore', outputFd, 'pipe'],
+      encoding: 'utf-8',
+      env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir },
+    });
+    fs.closeSync(outputFd);
+
+    const rawOutput = fs.readFileSync(outputPath, 'utf-8');
+    assert.strictEqual(result.status, 0, `agent-skills failed: ${result.stderr}`);
+    assert.strictEqual(result.stderr, '', 'agent-skills should not emit stderr for a valid skill');
+    assert.ok(rawOutput.includes('<agent_skills>'), `raw output must contain <agent_skills>, got: ${rawOutput}`);
+    assert.ok(rawOutput.includes('skills/test-skill/SKILL.md'), 'raw output must contain skill path');
   });
 
   test('skills_count reflects configured skill paths for agent type', () => {

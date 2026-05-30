@@ -1860,9 +1860,9 @@ function cmdAgentSkills(cwd, agentType, raw, jsonMode) {
 
   // Default: output the raw XML block so workflow shell expansions work unchanged
   if (block) {
-    process.stdout.write(block);
+    fs.writeSync(1, block);
   }
-  process.exit(0);
+  return;
 }
 
 /**
